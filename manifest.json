@@ -1,12 +1,12 @@
 {
-    "name": "Cassino",
-    "version": "0.1.0",
-    "manifest_version": 1,
-    "action": {
-        "title": "Cassino",
-        "icon": "/icon.svg",
-        "popover": "/index.html",
-        "height": 700,
-        "width": 520
-    }
+  "name": "Cassino",
+  "version": "0.1.0",
+  "manifest_version": 1,
+  "action": {
+    "title": "Cassino",
+    "icon": "https://sedex1212.github.io/cassino-owlbear/icon.svg",
+    "popover": "https://sedex1212.github.io/cassino-owlbear/index.html",
+    "height": 700,
+    "width": 520
+  }
 }
