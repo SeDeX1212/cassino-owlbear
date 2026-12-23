@@ -1,0 +1,12 @@
+{
+    "name": "Cassino",
+    "version": "0.1.0",
+    "manifest_version": 1,
+    "action": {
+        "title": "Cassino",
+        "icon": "/icon.svg",
+        "popover": "/index.html",
+        "height": 700,
+        "width": 520
+    }
+}
