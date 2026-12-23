@@ -436,20 +436,33 @@
         }
 
         // ============================================================
-        // 6. Inicialização no Owlbear
+        // 6. Inicialização no Owlbear (corrigida)
         // ============================================================
+        OBR.onReady(() => {
+            initOwlbear();
+        });
+
         async function initOwlbear() {
             try {
-                await OBR.onReady();
+                // Garante que o player já está disponível (às vezes o onReady dispara
+                // antes do objeto player estar populado no iframe)
+                let tries = 0;
+                while ((!OBR.player || !OBR.player.id) && tries < 20) {
+                    await new Promise(r => setTimeout(r, 100));
+                    tries++;
+                }
 
-                // Dados do jogador atual
+                if (!OBR.player || !OBR.player.id) {
+                    throw new Error('player.id indisponível após espera');
+                }
+
                 myRole.id = OBR.player.id;
                 myRole.name = OBR.player.name || 'Jogador';
                 myRole.role = 'spectator';
                 roles.set(myRole.id, { name: myRole.name, role: myRole.role });
                 renderPlayers();
 
-                // Carrega papéis salvos no metadata da sala (se existirem)
+                // Carrega papéis salvos no metadata da sala
                 try {
                     const meta = await OBR.room.getMetadata();
                     const saved = meta["com.cassino.papeis"];
@@ -457,7 +470,6 @@
                         Object.entries(saved).forEach(([id, info]) => {
                             roles.set(id, { name: info.name || id.slice(0, 8), role: info.role || 'spectator' });
                         });
-                        // Garante que o meu papel atual não seja sobrescrito
                         roles.set(myRole.id, { name: myRole.name, role: myRole.role });
                         renderPlayers();
                     }
@@ -498,7 +510,6 @@
                 OBR.broadcast.onMessage('roulette-result', event => {
                     if (event.data && event.data.outcome) {
                         showRouletteResult(event.data.outcome, event.data.color);
-                        // Opcional: animar a roleta dos outros para o mesmo setor
                         if (typeof event.data.sectorIndex === 'number') {
                             animateWheelToSector(event.data.sectorIndex);
                         }
