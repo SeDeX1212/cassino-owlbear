@@ -1,15 +1,16 @@
 <!DOCTYPE html>
-<html>
+<html lang="pt-BR">
 
 <head>
     <meta charset="utf-8">
+    <title>Cassino da Taverna</title>
     <style>
         * {
             box-sizing: border-box;
         }
 
         body {
-            font-family: system-ui, sans-serif;
+            font-family: system-ui, -apple-system, sans-serif;
             background: #12121e;
             color: #eee;
             margin: 0;
@@ -26,7 +27,7 @@
             margin: 4px 0 12px;
         }
 
-        /* ===== Menu de jogos ===== */
+        /* Menu */
         #gameMenu {
             display: flex;
             gap: 8px;
@@ -56,7 +57,7 @@
             background: #2a2a4e;
         }
 
-        /* ===== Área do jogo ===== */
+        /* Área do jogo */
         #gameArea {
             flex: 1;
             display: flex;
@@ -76,7 +77,7 @@
             display: flex;
         }
 
-        /* ===== Roleta ===== */
+        /* Roleta */
         #wheelWrap {
             position: relative;
             width: 240px;
@@ -95,7 +96,7 @@
 
         #pointer {
             position: absolute;
-            top: -8px;
+            top: -10px;
             left: 50%;
             transform: translateX(-50%);
             width: 0;
@@ -104,6 +105,7 @@
             border-right: 10px solid transparent;
             border-top: 18px solid #f0c040;
             filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .6));
+            z-index: 2;
         }
 
         #rouletteResult {
@@ -127,7 +129,24 @@
             text-shadow: 0 0 12px #fff;
         }
 
-        /* ===== Lobby ===== */
+        #spinBtn {
+            padding: 10px 36px;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+            border: none;
+            border-radius: 8px;
+            background: #c0392b;
+            color: #fff;
+            margin-top: 6px;
+        }
+
+        #spinBtn:disabled {
+            opacity: .4;
+            cursor: not-allowed;
+        }
+
+        /* Lobby */
         #lobby {
             width: 100%;
             max-width: 420px;
@@ -163,6 +182,7 @@
             border-radius: 10px;
             background: #333;
             color: #aaa;
+            margin-right: 4px;
         }
 
         .role-badge.player {
@@ -176,7 +196,7 @@
         }
 
         .join-btn {
-            padding: 4px 12px;
+            padding: 4px 10px;
             font-size: 12px;
             cursor: pointer;
             border: none;
@@ -199,24 +219,6 @@
             color: #888;
             margin-top: 8px;
             text-align: center;
-        }
-
-        /* ===== Botão girar ===== */
-        #spinBtn {
-            padding: 10px 36px;
-            font-size: 16px;
-            font-weight: 700;
-            cursor: pointer;
-            border: none;
-            border-radius: 8px;
-            background: #c0392b;
-            color: #fff;
-            margin-top: 6px;
-        }
-
-        #spinBtn:disabled {
-            opacity: .4;
-            cursor: not-allowed;
         }
     </style>
 </head>
@@ -257,23 +259,29 @@
         <div id="playerList"></div>
     </div>
 
-    <div id="status"></div>
+    <div id="status">Carregando…</div>
 
-    <script>
+    <script type="module">
         // ============================================================
-        // 1. Estado do jogador local
+        // 1. Importa o SDK oficial do Owlbear Rodeo (ESM)
+        // ============================================================
+        import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3/+esm";
+
+        // ============================================================
+        // 2. Estado local
         // ============================================================
         const myRole = {
             id: null,
             name: 'Você',
-            role: 'spectator', // 'player' ou 'spectator'
+            role: 'spectator'
         };
 
-        // Papéis de todos os jogadores (sincronizado via broadcast)
-        const roles = new Map(); // playerId -> { name, role }
+        // Mapa de papéis: playerId -> { name, role }
+        // Sincronizado via metadata da sala + broadcast
+        const roles = new Map();
 
         // ============================================================
-        // 2. Navegação entre jogos
+        // 3. Navegação entre jogos
         // ============================================================
         document.querySelectorAll('#gameMenu button').forEach(btn => {
             btn.addEventListener('click', () => {
@@ -286,7 +294,7 @@
         });
 
         // ============================================================
-        // 3. Roleta
+        // 4. Roleta
         // ============================================================
         const SECTORS = [];
         for (let i = 0; i < 11; i++) {
@@ -305,6 +313,7 @@
             const anglePer = 360 / n;
             let html = '';
             SECTORS.forEach((color, i) => {
+                // Setor 0 começa no topo (-90°) e avança no sentido horário
                 const start = (i * anglePer - 90) * Math.PI / 180;
                 const end = ((i + 1) * anglePer - 90) * Math.PI / 180;
                 const x1 = cx + r * Math.cos(start);
@@ -331,28 +340,39 @@
             resultEl.textContent = '...';
             resultEl.className = '';
 
+            // Sorteia um setor
             const sectorIndex = Math.floor(Math.random() * SECTORS.length);
             const color = SECTORS[sectorIndex];
             const outcome = color === 'red' ? 'VERMELHO' : color === 'black' ? 'PRETO' : 'BRANCO';
 
-            const anglePer = 360 / SECTORS.length;
-            const targetAngle = sectorIndex * anglePer + anglePer / 2;
-            const finalRotation = 360 * 5 + (360 - targetAngle) + 90;
+            // Gira para alinhar o centro do setor sorteado com o ponteiro (topo)
+            animateWheelToSector(sectorIndex);
 
-            const wheel = document.getElementById('wheel');
-            currentRotation += finalRotation;
-            wheel.style.transform = `rotate(${currentRotation}deg)`;
-
-            // Broadcast do resultado para todos na sala
-            if (window.OBR && OBR.isAvailable) {
-                OBR.broadcast.sendMessage('roulette-result', { outcome, color, sectorIndex });
-            }
+            // Envia o resultado para todos na sala
+            OBR.broadcast.sendMessage('roulette-result', {
+                outcome,
+                color,
+                sectorIndex
+            });
 
             setTimeout(() => {
                 showRouletteResult(outcome, color);
                 spinning = false;
                 document.getElementById('spinBtn').disabled = false;
             }, 4200);
+        }
+
+        function animateWheelToSector(sectorIndex) {
+            const anglePer = 360 / SECTORS.length;
+            // Ângulo do centro do setor em relação ao topo (sentido horário)
+            const sectorCenter = sectorIndex * anglePer + anglePer / 2;
+            // Para colocar esse centro no topo (0°), rotacionamos o disco em (360 - sectorCenter)
+            // e adicionamos 5 voltas completas para o efeito visual
+            const targetRotation = currentRotation + (360 * 5) + (360 - (sectorCenter % 360)) - (currentRotation % 360);
+            currentRotation = targetRotation;
+
+            const wheel = document.getElementById('wheel');
+            wheel.style.transform = `rotate(${currentRotation}deg)`;
         }
 
         function showRouletteResult(outcome, color) {
@@ -364,7 +384,7 @@
         document.getElementById('spinBtn').addEventListener('click', spin);
 
         // ============================================================
-        // 4. Lobby: jogadores e papéis
+        // 5. Lobby e papéis
         // ============================================================
         function renderPlayers() {
             const list = document.getElementById('playerList');
@@ -387,88 +407,124 @@
             }).join('');
         }
 
-        function toggleRole() {
+        window.toggleRole = function () {
             const newRole = myRole.role === 'player' ? 'spectator' : 'player';
             myRole.role = newRole;
             roles.set(myRole.id, { name: myRole.name, role: newRole });
             renderPlayers();
-            // Avisa os outros
-            if (window.OBR && OBR.isAvailable) {
-                OBR.broadcast.sendMessage('role-changed', { id: myRole.id, name: myRole.name, role: newRole });
+
+            OBR.broadcast.sendMessage('role-changed', {
+                id: myRole.id,
+                name: myRole.name,
+                role: newRole
+            });
+
+            // Salva também no metadata da sala para persistir quem entra depois
+            saveRolesToRoom();
+        };
+
+        async function saveRolesToRoom() {
+            try {
+                const obj = {};
+                roles.forEach((v, k) => { obj[k] = v; });
+                await OBR.room.setMetadata({
+                    "com.cassino.papeis": obj
+                });
+            } catch (e) {
+                console.error("Erro ao salvar papéis:", e);
             }
         }
 
         // ============================================================
-        // 5. Integração com Owlbear
+        // 6. Inicialização no Owlbear
         // ============================================================
         async function initOwlbear() {
-            await OBR.onReady(async () => {
-                try {
-                    const player = OBR.player;
-                    myRole.id = player.id;
-                    myRole.name = player.name || 'Jogador';
-                    roles.set(myRole.id, { name: myRole.name, role: myRole.role });
+            try {
+                await OBR.onReady();
 
-                    // Carrega jogadores atuais
-                    const players = await OBR.party.getPlayers();
-                    players.forEach(p => {
+                // Dados do jogador atual
+                myRole.id = OBR.player.id;
+                myRole.name = OBR.player.name || 'Jogador';
+                myRole.role = 'spectator';
+                roles.set(myRole.id, { name: myRole.name, role: myRole.role });
+                renderPlayers();
+
+                // Carrega papéis salvos no metadata da sala (se existirem)
+                try {
+                    const meta = await OBR.room.getMetadata();
+                    const saved = meta["com.cassino.papeis"];
+                    if (saved && typeof saved === 'object') {
+                        Object.entries(saved).forEach(([id, info]) => {
+                            roles.set(id, { name: info.name || id.slice(0, 8), role: info.role || 'spectator' });
+                        });
+                        // Garante que o meu papel atual não seja sobrescrito
+                        roles.set(myRole.id, { name: myRole.name, role: myRole.role });
+                        renderPlayers();
+                    }
+                } catch (e) {
+                    console.warn("Metadata não disponível:", e);
+                }
+
+                // Carrega party atual
+                const players = await OBR.party.getPlayers();
+                players.forEach(p => {
+                    if (!roles.has(p.id)) {
+                        roles.set(p.id, { name: p.name || p.id.slice(0, 8), role: 'spectator' });
+                    } else {
+                        const cur = roles.get(p.id);
+                        if (p.name) cur.name = p.name;
+                    }
+                });
+                renderPlayers();
+
+                // Escuta mudanças na party
+                OBR.party.onChange(updated => {
+                    const ids = new Set(updated.map(p => p.id));
+                    for (const id of Array.from(roles.keys())) {
+                        if (!ids.has(id)) roles.delete(id);
+                    }
+                    updated.forEach(p => {
                         if (!roles.has(p.id)) {
                             roles.set(p.id, { name: p.name || p.id.slice(0, 8), role: 'spectator' });
+                        } else {
+                            const cur = roles.get(p.id);
+                            if (p.name) cur.name = p.name;
                         }
                     });
                     renderPlayers();
+                });
 
-                    // Escuta mudanças na party
-                    OBR.party.onChange(updated => {
-                        const ids = new Set(updated.map(p => p.id));
-                        // remove quem saiu
-                        for (const id of roles.keys()) {
-                            if (!ids.has(id)) roles.delete(id);
+                // Escuta broadcasts
+                OBR.broadcast.onMessage('roulette-result', event => {
+                    if (event.data && event.data.outcome) {
+                        showRouletteResult(event.data.outcome, event.data.color);
+                        // Opcional: animar a roleta dos outros para o mesmo setor
+                        if (typeof event.data.sectorIndex === 'number') {
+                            animateWheelToSector(event.data.sectorIndex);
                         }
-                        // adiciona quem entrou
-                        updated.forEach(p => {
-                            if (!roles.has(p.id)) {
-                                roles.set(p.id, { name: p.name || p.id.slice(0, 8), role: 'spectator' });
-                            }
+                    }
+                });
+
+                OBR.broadcast.onMessage('role-changed', event => {
+                    if (event.data && event.data.id) {
+                        roles.set(event.data.id, {
+                            name: event.data.name,
+                            role: event.data.role
                         });
                         renderPlayers();
-                    });
+                    }
+                });
 
-                    // Escuta broadcasts
-                    OBR.broadcast.onMessage('roulette-result', event => {
-                        if (event.data && event.data.outcome) {
-                            showRouletteResult(event.data.outcome, event.data.color);
-                        }
-                    });
-
-                    OBR.broadcast.onMessage('role-changed', event => {
-                        if (event.data && event.data.id) {
-                            roles.set(event.data.id, { name: event.data.name, role: event.data.role });
-                            renderPlayers();
-                        }
-                    });
-
-                    document.getElementById('status').textContent =
-                        `Conectado · ${roles.size} jogador(es) na sala`;
-                } catch (e) {
-                    console.error(e);
-                    document.getElementById('status').textContent = 'Erro ao conectar ao Owlbear';
-                }
-            });
+                document.getElementById('status').textContent =
+                    `Conectado · ${roles.size} jogador(es) na sala`;
+            } catch (e) {
+                console.error("Erro ao iniciar OBR:", e);
+                document.getElementById('status').textContent = 'Erro ao conectar ao Owlbear: ' + e.message;
+            }
         }
 
-        // ============================================================
-        // 6. Fallback local (sem dados fake)
-        // ============================================================
-        if (window.OBR && OBR.isAvailable) {
-            initOwlbear();
-        } else {
-            myRole.id = 'local';
-            myRole.name = 'Você';
-            roles.set(myRole.id, { name: myRole.name, role: 'spectator' });
-            renderPlayers();
-            document.getElementById('status').textContent = 'Modo local (fora do Owlbear)';
-        }
+        // Inicia
+        initOwlbear();
     </script>
 </body>
 
